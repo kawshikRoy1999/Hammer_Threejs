@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Perfect 3D Hammer Labels</title>
+
+    <!-- Import Map -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+        }
+    }
+    </script>
+
+    <style>
+        body { margin: 0; overflow: hidden; background: #f0f0f0; }
+        #container { width: 100vw; height: 100vh; position: relative; }
+
+        .poi-label {
+            position: absolute;
+            padding: 6px 10px;
+            background: rgba(0,0,0,0.75);
+            color: white;
+            border-radius: 5px;
+            font-family: sans-serif;
+            font-size: 14px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+<div id="container"></div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const container = document.getElementById("container");
+
+// ========== BASIC SETUP ==========
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf0f0f0);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.01, 100);
+camera.position.set(1.5, 1.2, 2);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const dl = new THREE.DirectionalLight(0xffffff, 2);
+dl.position.set(2, 3, 4);
+scene.add(dl);
+
+// ========== LABEL ELEMENTS ==========
+function makeLabel(name) {
+    const div = document.createElement("div");
+    div.className = "poi-label";
+    div.innerText = name;
+    container.appendChild(div);
+    return div;
+}
+
+const labels = {
+    face:   makeLabel("Face"),
+    cheek:  makeLabel("Cheek"),
+    eye:    makeLabel("Eye"),
+    neck:   makeLabel("Neck"),
+    handle: makeLabel("Handle")
+};
+
+// ========== 3D ANCHORS (auto calculated) ==========
+let model;
+const anchors = {
+    face: new THREE.Object3D(),
+    cheek: new THREE.Object3D(),
+    eye: new THREE.Object3D(),
+    neck: new THREE.Object3D(),
+    handle: new THREE.Object3D()
+};
+
+// ========== LOAD MODEL ==========
+new GLTFLoader().load("hammerr.glb", (glb) => {
+    model = glb.scene;
+    scene.add(model);
+
+    // Normalize + center
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    model.position.sub(center);
+    const scale = 1.4 / size.length();
+    model.scale.setScalar(scale);
+
+    // Auto anchor positions based on bounding box
+    anchors.face.position.set(0, size.y * 0.40, size.z * 0.25);
+    anchors.cheek.position.set(size.x * 0.25, size.y * 0.35, 0);
+    anchors.eye.position.set(0, size.y * 0.25, 0);
+    anchors.neck.position.set(0, size.y * 0.10, 0);
+    anchors.handle.position.set(0, -size.y * 0.40, 0);
+
+    // Add anchors to model
+    for (let k in anchors) model.add(anchors[k]);
+
+    animate();
+});
+
+// ========== PROJECT 3D → 2D ==========
+const temp = new THREE.Vector3();
+
+function updateLabel(anchor, label) {
+    anchor.getWorldPosition(temp);
+    temp.project(camera);
+
+    const x = (temp.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-temp.y * 0.5 + 0.5) * window.innerHeight;
+
+    label.style.left = `${x}px`;
+    label.style.top  = `${y}px`;
+
+    label.style.display = (temp.z < 1) ? "block" : "none";
+}
+
+// ========== ANIMATION LOOP ==========
+function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+
+    if (model) {
+        updateLabel(anchors.face, labels.face);
+        updateLabel(anchors.cheek, labels.cheek);
+        updateLabel(anchors.eye, labels.eye);
+        updateLabel(anchors.neck, labels.neck);
+        updateLabel(anchors.handle, labels.handle);
+    }
+
+    renderer.render(scene, camera);
+}
+
+// ========= RESIZE =========
+window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+
+</body>
+</html>
